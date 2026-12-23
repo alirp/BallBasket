@@ -67,6 +67,25 @@ jobs:
           p.write_text(s.replace(old, new, 1), encoding="utf-8")
           PY
 
+      - name: Align Java and Kotlin JVM targets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("${{ runner.temp }}/android-project/BallBasketAndroid/app/build.gradle.kts")
+          s = p.read_text(encoding="utf-8")
+          block = """
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+          """
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              p.write_text(s + "\n" + block, encoding="utf-8")
+          PY
+
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -p "${{ runner.temp }}/android-project/BallBasketAndroid" assembleDebug
 
