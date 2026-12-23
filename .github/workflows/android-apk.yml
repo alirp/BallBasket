@@ -2,6 +2,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'BallBasketAndroid-project.zip'
+      - '.github/workflows/android-apk.yml'
 
 permissions:
   contents: read
@@ -17,13 +22,10 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-          packages: platform-tools
 
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
@@ -31,10 +33,37 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: '8.9'
 
       - name: Extract Android project
         run: unzip -q BallBasketAndroid-project.zip -d "${{ runner.temp }}/android-project"
+
+      - name: Apply WebView ball visibility fix
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("${{ runner.temp }}/android-project/BallBasketAndroid/app/src/main/assets/index.html")
+          s = p.read_text(encoding="utf-8")
+          old = "drawBall();for(const p of dust)"
+          new = """drawBall();
+          // Explicit high-contrast fallback pass for reliable ball visibility in Android WebView.
+          ctx.save();
+          ctx.shadowColor = 'rgba(25,65,75,.22)';
+          ctx.shadowBlur = 5;
+          ctx.fillStyle = '#f28a36';
+          ctx.strokeStyle = '#8f4528';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          for(const p of dust)"""
+          if old not in s:
+              raise SystemExit("Expected canvas draw insertion point not found")
+          p.write_text(s.replace(old, new, 1), encoding="utf-8")
+          PY
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -p "${{ runner.temp }}/android-project/BallBasketAndroid" assembleDebug
@@ -45,4 +74,4 @@ jobs:
           name: BallBasket-debug-apk
           path: ${{ runner.temp }}/android-project/BallBasketAndroid/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
