@@ -1,0 +1,24 @@
+name: Export Android source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/export-source.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project archive
+        run: unzip -q BallBasketAndroid-project.zip -d extracted
+      - name: Upload extracted Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: BallBasket-extracted-source
+          path: extracted/BallBasketAndroid/
+          retention-days: 7
