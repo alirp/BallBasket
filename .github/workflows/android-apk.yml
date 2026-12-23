@@ -40,31 +40,46 @@ jobs:
       - name: Extract Android project
         run: unzip -q BallBasketAndroid-project.zip -d "${{ runner.temp }}/android-project"
 
-      - name: Apply WebView ball visibility fix
+      - name: Replace ball renderer with WebView-safe renderer
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("${{ runner.temp }}/android-project/BallBasketAndroid/app/src/main/assets/index.html")
           s = p.read_text(encoding="utf-8")
-          old = "drawBall();for(const p of dust)"
-          new = """drawBall();
-          // Explicit high-contrast fallback pass for reliable ball visibility in Android WebView.
-          ctx.save();
-          ctx.shadowColor = 'rgba(25,65,75,.22)';
-          ctx.shadowBlur = 5;
-          ctx.fillStyle = '#f28a36';
-          ctx.strokeStyle = '#8f4528';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-          for(const p of dust)"""
-          if old not in s:
-              raise SystemExit("Expected canvas draw insertion point not found")
-          p.write_text(s.replace(old, new, 1), encoding="utf-8")
+          renderer = """function drawBall(){
+            const r=Math.max(15,ball.r||17);
+            const x=(state==='ready')?W*.15:ball.x;
+            const y=(state==='ready')?(ground-r):ball.y;
+            if(state==='ready'){ball.x=x;ball.y=y;}
+            ctx.save();
+            ctx.globalAlpha=1;
+            ctx.shadowColor='rgba(20,55,70,.35)';
+            ctx.shadowBlur=7;
+            ctx.fillStyle='#f28a36';
+            ctx.strokeStyle='#71351f';
+            ctx.lineWidth=2.5;
+            ctx.beginPath();
+            ctx.arc(x,y,r,0,Math.PI*2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur=0;
+            ctx.fillStyle='rgba(255,245,210,.9)';
+            ctx.beginPath();
+            ctx.arc(x-r*.32,y-r*.34,r*.25,0,Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle='rgba(112,48,25,.75)';
+            ctx.lineWidth=1.5;
+            ctx.beginPath();
+            ctx.arc(x,y,r*.68,-.8,1.1);
+            ctx.stroke();
+            ctx.restore();
+          }"""
+          s, count = re.subn(r"function drawBall\(\)\{.*?\n\}", renderer, s, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Could not locate drawBall() function")
+          p.write_text(s, encoding="utf-8")
           PY
 
       - name: Align Java and Kotlin JVM targets
